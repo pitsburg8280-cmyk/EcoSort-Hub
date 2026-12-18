@@ -1,0 +1,214 @@
+FORMATO AL PASAR A WORD/PDF: Times New Roman 11, texto justificado, 10-12 páginas sin anexos, referencias APA.
+Los campos entre [CORCHETES] se completan con los resultados reales de tu ejecución del código.
+
+=====================================================================
+CLASIFICACIÓN AUTOMÁTICA DE RESIDUOS Y MATERIALES RECICLABLES EN LOGÍSTICA INVERSA MEDIANTE DEEP LEARNING (CNN CON TRANSFER LEARNING) E INTERPRETABILIDAD CON LIME
+=====================================================================
+Curso: IAI 540
+Estudiante: Alvaro Moreno
+Programa: Maestría en Inteligencia Artificial, Carver University
+Fecha: [fecha de entrega]
+
+---------------------------------------------------------------------
+RESUMEN (máx. 150 palabras)
+---------------------------------------------------------------------
+Este trabajo desarrolla un modelo de visión por computador para clasificar residuos en seis categorías (cartón, vidrio, metal, papel, plástico y basura general), aplicado al proceso de logística inversa de un centro de distribución. Se utilizó transfer learning con MobileNetV2 sobre el dataset TrashNet, con aumento de datos y fine-tuning. El modelo alcanzó [accuracy]% de exactitud y [F1 macro] de F1 macro en el conjunto de prueba. La interpretabilidad se abordó con LIME, que permitió verificar si el modelo se basa en el objeto y no en el fondo. Se analiza el impacto organizacional y estratégico de su adopción en un hub logístico, así como riesgos de sesgo, limitaciones y consideraciones éticas y de sostenibilidad.
+Palabras clave: deep learning, CNN, transfer learning, logística inversa, LIME, economía circular.
+
+---------------------------------------------------------------------
+1. DESCRIPCIÓN DEL PROBLEMA Y JUSTIFICACIÓN DE LA SOLUCIÓN
+---------------------------------------------------------------------
+1.1 Contexto
+Los centros de distribución y operaciones retail generan grandes volúmenes de residuos de empaque (cartón, plástico, film, papel) y material devuelto. En Panamá, por su rol como Hub Logístico regional, la gestión de estos flujos es un componente creciente de la eficiencia operativa y del cumplimiento ambiental. La clasificación se realiza hoy de forma manual, lo que genera:
+- Costos de mano de obra y tiempos de proceso elevados.
+- Inconsistencia entre operarios (errores de clasificación).
+- Contaminación cruzada del material reciclable, que reduce su valor de venta.
+- Baja trazabilidad de volúmenes por tipo de material.
+
+1.2 Problema a resolver
+Clasificar automáticamente, a partir de una imagen, el tipo de material de un residuo en una de seis clases. Es un problema de clasificación multiclase con datos de tipo imagen.
+
+1.3 Justificación del uso de deep learning
+- Las imágenes de residuos presentan alta variabilidad (forma, iluminación, deformación, suciedad), difícil de capturar con reglas manuales.
+- Las CNN aprenden jerarquías de rasgos (bordes, texturas, formas) directamente de los píxeles.
+- El transfer learning permite obtener buen desempeño con un dataset pequeño (~2.500-5.000 imágenes) reutilizando rasgos aprendidos en ImageNet.
+
+1.4 Objetivos
+General: diseñar, entrenar, evaluar e interpretar un modelo CNN para clasificar residuos en 6 clases.
+Específicos:
+a) Analizar la calidad y el balance del dataset.
+b) Aplicar preprocesamiento y aumento de datos justificados.
+c) Implementar MobileNetV2 con fine-tuning y evaluarlo con métricas por clase.
+d) Interpretar las predicciones con LIME.
+e) Evaluar el impacto organizacional, ético y de sostenibilidad.
+
+---------------------------------------------------------------------
+2. ANÁLISIS DEL DATASET Y PREPROCESAMIENTO
+---------------------------------------------------------------------
+2.1 Origen y estructura
+Dataset TrashNet (Yang & Thung, 2016), disponible públicamente en Hugging Face (garythung/trashnet) y Kaggle. Contiene imágenes RGB de objetos individuales sobre fondo claro, en 6 clases: cardboard, glass, metal, paper, plastic y trash.
+- Tamaño total: [N] imágenes (indicar el valor impreso por el código, sección 3).
+- Distribución por clase: [tabla 1 con n y % por clase]. Nota: la clase "trash" suele ser la minoritaria.
+Figura 1: Distribución de clases (generada en el código).
+Figura 2: Ejemplo de cada clase.
+
+2.2 Calidad de los datos y limitaciones
+- Desbalance de clases: se mitiga con pesos de clase (class_weight "balanced") y partición estratificada.
+- Fondo homogéneo y objetos aislados: el dataset es más simple que un entorno operativo real (múltiples objetos, oclusión, suciedad). Esto implica un riesgo de sobreestimar el desempeño en producción (brecha de dominio).
+- Tamaño reducido: riesgo de sobreajuste; se mitiga con aumento de datos, dropout y early stopping.
+- Posibles ambigüedades entre clases (papel vs. cartón, plástico vs. vidrio translúcido).
+
+2.3 Preprocesamiento (cada decisión justificada)
+- Redimensionado a 224x224: tamaño de entrada nativo de MobileNetV2.
+- Normalización con preprocess_input de MobileNetV2 (escala a [-1, 1]): es la normalización con la que se preentrenó la red.
+- Partición estratificada 70/15/15 (entrenamiento/validación/prueba), semilla 42: preserva la proporción de clases y garantiza reproducibilidad. El conjunto de prueba solo se usa una vez, al final.
+- Aumento de datos (solo en entrenamiento): volteo horizontal, rotación (±10%), zoom (±10%) y contraste (±10%). Simula variaciones de posición e iluminación sin alterar la clase. No se usó volteo vertical ni transformaciones de color agresivas, porque el color es informativo para el material.
+
+---------------------------------------------------------------------
+3. DISEÑO Y JUSTIFICACIÓN DE LA ARQUITECTURA
+---------------------------------------------------------------------
+3.1 Elección
+Se eligió MobileNetV2 (Sandler et al., 2018) con pesos de ImageNet porque:
+- Es ligera (~3,4 millones de parámetros): viable para despliegue en el borde (edge), por ejemplo cámaras en una banda transportadora.
+- Usa convoluciones separables en profundidad y bloques residuales invertidos, con buena relación precisión/costo computacional.
+- Se entrena en Google Colab en pocos minutos.
+
+3.2 Arquitectura propuesta
+Entrada (224x224x3) -> Aumento de datos -> preprocess_input -> MobileNetV2 (sin capa superior) -> GlobalAveragePooling2D -> Dropout(0.3) -> Dense(6, softmax).
+Tabla 2: Resumen de capas y parámetros (usar la salida de model.summary()).
+
+3.3 Decisiones de diseño
+- Funciones de activación: ReLU6 en la base (propia de MobileNetV2); softmax en la salida para obtener probabilidades por clase.
+- Función de pérdida: sparse categorical cross-entropy, adecuada para clasificación multiclase con etiquetas enteras.
+- Optimizador: Adam. Fase 1: lr = 1e-3 con la base congelada. Fase 2 (fine-tuning de las últimas 30 capas): lr = 1e-5, para no destruir los rasgos preentrenados.
+- Regularización: Dropout 0,3, aumento de datos, early stopping (paciencia 4) y ReduceLROnPlateau.
+- Pesos de clase para el desbalance.
+- Hiperparámetros: batch = 32, épocas máximas = 15 por fase.
+
+---------------------------------------------------------------------
+4. RESULTADOS DEL ENTRENAMIENTO Y EVALUACIÓN
+---------------------------------------------------------------------
+4.1 Entrenamiento
+Figura 3: Curvas de accuracy y pérdida (entrenamiento vs. validación). Describir: época de convergencia, brecha entre curvas (indicio de sobreajuste), efecto del fine-tuning (línea punteada).
+
+4.2 Desempeño en el conjunto de prueba
+Tabla 3: Precision, recall y F1 por clase (classification_report).
+- Accuracy global: [ ]%
+- F1 macro: [ ]
+- AUC macro (OvR): [ ]
+Figura 4: Matriz de confusión.
+
+4.3 Interpretación de resultados
+- Indicar qué clases tienen mejor y peor desempeño y por qué (por ejemplo, confusión papel-cartón o vidrio-plástico).
+- Justificar las métricas: el accuracy puede ocultar mal desempeño en clases minoritarias, por lo que se prioriza el F1 macro. En logística inversa, el recall de materiales de alto valor (metal, cartón) importa por el ingreso perdido, y la precision de las clases reciclables importa por la contaminación del lote.
+- Costo de los errores: clasificar basura como reciclable contamina el lote; clasificar reciclable como basura implica pérdida de valor.
+- Comparar con una línea base si la tienes (por ejemplo, la base congelada sin fine-tuning: [ ]% vs. [ ]%).
+
+---------------------------------------------------------------------
+5. INTERPRETABILIDAD CON LIME
+---------------------------------------------------------------------
+5.1 Método
+LIME (Ribeiro et al., 2016) explica una predicción individual segmentando la imagen en superpíxeles, perturbándola (ocultando segmentos) y ajustando un modelo lineal local que mide la contribución de cada región a la clase predicha. Se usaron 1.000 muestras por imagen y los 8 superpíxeles más influyentes.
+
+5.2 Resultados
+Figuras 5-8: explicaciones de 4 casos correctamente clasificados (verde: regiones que apoyan la predicción; rojo: regiones que la contradicen).
+Figuras 9-11: explicaciones de 3 casos mal clasificados.
+Análisis a redactar:
+- ¿El modelo se concentra en el objeto o en el fondo/sombras? (Un fondo dominante indicaría el llamado efecto "Clever Hans".)
+- ¿Qué rasgos parecen decisivos? (textura corrugada del cartón, brillo del metal, transparencia del vidrio).
+- En los errores, ¿qué región confundió al modelo? ¿Hay un patrón sistemático?
+- Limitaciones de LIME: inestabilidad por muestreo aleatorio, dependencia de la segmentación y explicaciones solo locales.
+- Uso práctico: auditoría del modelo antes del despliegue y generación de confianza en los operarios.
+
+---------------------------------------------------------------------
+6. ANÁLISIS DE IMPACTO ORGANIZACIONAL Y ESTRATÉGICO
+---------------------------------------------------------------------
+6.1 Organización de referencia (verosímil)
+Centro de distribución de un operador logístico/retail en el Hub Logístico de Panamá, que procesa [X] toneladas mensuales de residuos de empaque y devoluciones, con una estación de clasificación manual.
+
+6.2 Solución propuesta
+Cámara industrial sobre la cinta o mesa de clasificación + modelo en un dispositivo edge + panel de control (volumen por material, tasa de confianza, alertas). Las predicciones con baja confianza se derivan a revisión humana (human-in-the-loop).
+
+6.3 Impacto en procesos
+- Reducción del tiempo de clasificación y estandarización del criterio.
+- Trazabilidad por material, útil para reportes ESG.
+- Mayor pureza de los lotes y mejor precio de venta del material reciclado.
+
+6.4 Impacto en las personas
+- Reasignación del personal hacia supervisión, control de calidad y mantenimiento (no reemplazo).
+- Necesidad de capacitación y gestión del cambio; riesgo de resistencia si el sistema se percibe como vigilancia o amenaza laboral.
+- LIME contribuye a la confianza: el operario puede ver por qué decidió el modelo.
+
+6.5 Impacto en la toma de decisiones
+Datos en tiempo real para negociar con recicladores, dimensionar operaciones y medir indicadores de economía circular.
+
+6.6 Viabilidad de adopción (tecnológica, procesual y humana)
+- Tecnológica: hardware accesible y modelo ligero. Requiere fine-tuning con imágenes propias de la operación.
+- Procesual: integración con el WMS/ERP y definición del umbral de confianza.
+- Humana: plan de capacitación y comunicación.
+Matriz FODA o de riesgos (tabla 4) con riesgo, probabilidad, impacto y mitigación.
+
+6.7 Escalabilidad y sostenibilidad
+- Piloto en una estación -> varias estaciones -> red de centros.
+- MLOps: monitoreo de deriva de datos, reentrenamiento periódico y versionado del modelo.
+- Costo-beneficio: inversión (cámaras, edge, desarrollo) frente a ahorro de mano de obra, mayor ingreso por material limpio y reducción de multas o costos de disposición. Incluir un cálculo estimado ilustrativo con supuestos explícitos: [ ].
+- Mide el valor con KPIs: pureza del lote (%), tiempo por unidad, % de predicciones derivadas a revisión humana y ahorro mensual.
+
+---------------------------------------------------------------------
+7. REFLEXIÓN FINAL Y ANÁLISIS CRÍTICO
+---------------------------------------------------------------------
+7.1 Resultados técnicos
+Síntesis de lo logrado y de qué tan transferible es a un entorno real.
+
+7.2 Sesgos y limitaciones
+- Sesgo de dataset: fondo uniforme, objetos aislados y origen geográfico limitado. Puede fallar con empaques propios de la región, objetos sucios, aplastados o superpuestos.
+- Clases cerradas: el modelo no reconoce materiales fuera de las 6 categorías (multicapa, tetrapak, residuos peligrosos).
+- Brecha de dominio entre el dataset y la operación real, y posible sobreestimación del desempeño.
+
+7.3 Implicancias éticas y normativas
+- Impacto laboral y transición justa de los trabajadores.
+- Privacidad: las cámaras podrían captar personas; se recomienda enfocar solo el área de clasificación y aplicar minimización de datos (en Panamá aplica la Ley 81 de 2019 sobre protección de datos personales; verifica el texto vigente antes de citarlo).
+- Transparencia y supervisión humana: el sistema asiste, no decide solo en casos de baja confianza.
+- Responsabilidad ante errores que afecten la seguridad (por ejemplo, residuos peligrosos mal clasificados).
+
+7.4 Sostenibilidad
+- Contribución a la economía circular y a la reducción de residuos en vertedero.
+- Huella computacional: un modelo ligero y el transfer learning reducen el consumo energético frente a entrenar desde cero.
+
+7.5 Postura profesional
+Fundamentar una postura propia: por ejemplo, adopción gradual con piloto, supervisión humana obligatoria bajo un umbral de confianza, auditoría periódica con LIME y reentrenamiento con datos locales antes de escalar.
+
+7.6 Trabajo futuro
+Detección de múltiples objetos (YOLO), datos propios del hub, comparación con Vision Transformers y SHAP/Grad-CAM como complemento.
+
+---------------------------------------------------------------------
+REFERENCIAS (APA 7)
+---------------------------------------------------------------------
+Ribeiro, M. T., Singh, S., & Guestrin, C. (2016). "Why should I trust you?": Explaining the predictions of any classifier. Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, 1135-1144. https://doi.org/10.1145/2939672.2939778
+
+Sandler, M., Howard, A., Zhu, M., Zhmoginov, A., & Chen, L.-C. (2018). MobileNetV2: Inverted residuals and linear bottlenecks. Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 4510-4520.
+
+Yang, M., & Thung, G. (2016). Classification of trash for recyclability status (CS229 Project Report). Stanford University.
+
+Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., & Fei-Fei, L. (2009). ImageNet: A large-scale hierarchical image database. IEEE CVPR, 248-255.
+
+Goodfellow, I., Bengio, Y., & Courville, A. (2016). Deep learning. MIT Press.
+
+[Agrega 2-4 fuentes sobre logística inversa, economía circular o adopción de IA en operaciones, más el material de las semanas I-IV del curso.]
+
+---------------------------------------------------------------------
+ANEXOS
+---------------------------------------------------------------------
+Anexo A: Código fuente (trabajo_final_IAI540.py / notebook de Colab con enlace compartido).
+Anexo B: Enlace al dataset (Hugging Face: garythung/trashnet).
+Anexo C: Salida completa de model.summary() y de classification_report.
+
+---------------------------------------------------------------------
+CHECKLIST ANTES DE ENTREGAR
+---------------------------------------------------------------------
+[ ] Ejecutaste el código completo en Colab y reemplazaste todos los [corchetes] con tus resultados reales.
+[ ] Insertaste las figuras 1-11 con título y explicación.
+[ ] Verificaste el nombre de las clases y el tamaño real del dataset.
+[ ] Formato Times New Roman 11, justificado, 10-12 páginas sin anexos.
+[ ] Referencias en APA y compartiste el notebook con acceso de lectura.
+[ ] Reescribiste el texto con tus propias palabras y tu experiencia en logística.

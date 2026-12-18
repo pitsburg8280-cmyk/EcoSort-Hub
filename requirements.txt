@@ -1,0 +1,12 @@
+# EcoSort Hub - dependencias (Python 3.11)
+# Para usar la GPU NVIDIA en Windows, instala PyTorch con CUDA:
+#   pip install torch==2.5.1+cu124 torchvision==0.20.1+cu124 --index-url https://download.pytorch.org/whl/cu124
+torch==2.5.1+cu124
+torchvision==0.20.1+cu124
+numpy
+pillow
+scikit-learn
+scikit-image
+matplotlib
+lime
+streamlit

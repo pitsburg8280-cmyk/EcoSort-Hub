@@ -1,0 +1,19 @@
+# Dataset (público, re-descargable desde Hugging Face)
+dataset-resized/
+
+# Caché y archivos de Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Entornos virtuales
+.venv/
+venv/
+
+# Caché de Streamlit
+.streamlit/
+
+# Materiales del curso (no son entregables del repositorio)
+Guía trabajo final de aprobación - IAI 540.pdf
+Plantilla - Trabajo final.docx
+instrucciones.txt
