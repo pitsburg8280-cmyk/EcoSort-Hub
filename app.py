@@ -7,6 +7,7 @@
 
 import os
 
+import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 import torch
@@ -108,8 +109,7 @@ if subida is not None:
             temp, mask = exp.get_image_and_mask(
                 exp.top_labels[0], positive_only=False, num_features=8,
                 hide_rest=False)
-            fig, (a0, a1) = __import__("matplotlib.pyplot").subplots(1, 2,
-                                                                     figsize=(9, 4))
+            fig, (a0, a1) = plt.subplots(1, 2, figsize=(9, 4))
             a0.imshow(imagen_np)
             a0.set_title("Original")
             a0.axis("off")
